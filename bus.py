@@ -73,13 +73,18 @@ st.markdown("""
 
 now = datetime.now(LONDON_TZ)
 
-# --- TOP BAR: TIME + REFRESH ---
-c1, c2 = st.columns([3, 2])
-with c1:
-    st.markdown(f"<div style='padding-top:6px; font-size:14px;'>🕒 <b>{now.strftime('%H:%M:%S')}</b></div>", unsafe_allow_html=True)
-with c2:
-    if st.button("🔄 Refresh", use_container_width=True):
-        st.rerun()
+# --- TOP BAR: PROMINENT LONDON CLOCK + REFRESH ---
+st.markdown(f"""
+    <div style="display:flex; justify-content:space-between; align-items:center; 
+                background:#111317; padding:6px 10px; border-radius:8px; margin-bottom:8px;
+                border:1px solid #2d3139;">
+        <span style="font-size:13px; color:#9ca3af;">London Time</span>
+        <span style="font-size:16px; font-weight:700; color:#ffffff;">🕒 {now.strftime('%H:%M:%S')}</span>
+    </div>
+""", unsafe_allow_html=True)
+
+if st.button("🔄 Refresh Live Times", use_container_width=True):
+    st.rerun()
 
 # --- DIRECTION TOGGLE ---
 direction = st.radio(
