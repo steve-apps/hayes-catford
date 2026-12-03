@@ -15,12 +15,13 @@ st.set_page_config(page_title="My Commute", page_icon="🚆", layout="centered")
 # --- PIXEL 6 PRO (412px) NATIVE MOBILE CARD CSS ---
 st.markdown("""
     <style>
-        /* Lock max width to Pixel 6 Pro viewport and trim padding */
+        /* Lock max width to Pixel 6 Pro viewport and push below Streamlit's top bar */
         .block-container {
             max-width: 412px !important;
-            padding: 0.75rem 0.65rem 1.5rem 0.65rem !important;
+            padding: 3.2rem 0.65rem 1.5rem 0.65rem !important;
             margin: 0 auto !important;
         }
+
         /* Hide Streamlit's top menu bar padding */
         header[data-testid="stHeader"] {
             height: 2.2rem !important;
