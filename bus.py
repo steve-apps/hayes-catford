@@ -3,24 +3,74 @@ import requests
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-APP_KEY = "YOUR_API_KEY_HERE"
-PARAMS = {"app_key": APP_KEY} if APP_KEY and APP_KEY != "YOUR_API_KEY_HERE" else {}
+APP_KEY = ""
+PARAMS = {"app_key": APP_KEY} if APP_KEY else {}
 
-# Set London timezone so clock math works accurately even when hosted online
 LONDON_TZ = ZoneInfo("Europe/London")
 BUS_RIDE_MINS = 7      # Typical 119 ride from Club Gardens (Stop M) to Hayes Station
 WALK_BUFFER_MINS = 2   # Walk from Hayes bus stop onto the rail platform
 
 st.set_page_config(page_title="My Commute: Hayes & Catford", page_icon="🚆")
 
-direction = st.radio(
-    "Select Direction:",
-    ["Outbound: Club Gardens ➔ Catford Bridge", "Return: Catford Bridge ➔ Club Gardens"],
-    horizontal=True
-)
+# --- COMPACT MOBILE CSS + KEEP COLUMNS SIDE-BY-SIDE ON PHONE ---
+st.markdown("""
+    <style>
+        /* Reduce top/side page padding on mobile */
+        .block-container {
+            padding-top: 1rem;
+            padding-bottom: 1rem;
+            padding-left: 0.75rem;
+            padding-right: 0.75rem;
+        }
+        /* Shrink subheaders */
+        h3 {
+            font-size: 1.05rem !important;
+            margin-top: 0.4rem !important;
+            margin-bottom: 0.3rem !important;
+        }
+        /* Shrink big metric countdown numbers */
+        [data-testid="stMetricValue"] {
+            font-size: 1.35rem !important;
+        }
+        /* Shrink metric labels */
+        [data-testid="stMetricLabel"] {
+            font-size: 0.78rem !important;
+        }
+        /* Tighten standard text and green connection boxes */
+        p, .stAlert {
+            font-size: 0.85rem !important;
+            padding-top: 0.35rem !important;
+            padding-bottom: 0.35rem !important;
+        }
+        /* Force columns to stay side-by-side on narrow phone screens */
+        [data-testid="stHorizontalBlock"] {
+            flex-wrap: nowrap !important;
+            gap: 0.5rem !important;
+        }
+        [data-testid="column"] {
+            min-width: 0 !important;
+            flex: 1 1 auto !important;
+        }
+    </style>
+""", unsafe_allow_html=True)
 
-if st.button("🔄 Refresh Live Times"):
-    st.rerun()
+now = datetime.now(LONDON_TZ)
+
+# --- TOP HEADER: LIVE TIME + REFRESH BUTTON ---
+top_col1, top_col2 = st.columns([2, 1])
+with top_col1:
+    st.markdown(f"🕒 **Updated: {now.strftime('%H:%M:%S')}**")
+with top_col2:
+    if st.button("🔄 Refresh", use_container_width=True):
+        st.rerun()
+
+# --- DIRECTION TOGGLE ---
+direction = st.radio(
+    "Direction:",
+    ["Outbound: Club Gardens ➔ Catford", "Return: Catford ➔ Club Gardens"],
+    horizontal=True,
+    label_visibility="collapsed"
+)
 
 HAYES_COORDS = "51.3758,0.0101"
 CATFORD_COORDS = "51.4449,-0.0251"
@@ -47,13 +97,10 @@ def get_train_journeys(origin_coords, dest_coords):
         st.error(f"Error fetching train data: {e}")
         return []
 
-now = datetime.now(LONDON_TZ)
-
 if direction.startswith("Outbound"):
     buses = get_bus_arrivals("490005448S")
     trains = get_train_journeys(HAYES_COORDS, CATFORD_COORDS)
 
-    # Parse upcoming train departure times into datetime objects
     train_times = []
     for j in trains:
         dep_dt = datetime.fromisoformat(j["startDateTime"]).replace(tzinfo=LONDON_TZ)
@@ -69,20 +116,17 @@ if direction.startswith("Outbound"):
             wait_mins = bus["timeToStation"] // 60
             wait_str = "Due" if wait_mins == 0 else f"{wait_mins} min"
             
-            # Calculate estimated arrival at Hayes Station
             hayes_arr = now + timedelta(seconds=bus["timeToStation"], minutes=BUS_RIDE_MINS)
             ready_for_train = hayes_arr + timedelta(minutes=WALK_BUFFER_MINS)
-            
-            # Find the first train you can catch after walking to the platform
             catchable = next((t for t in train_times if t[0] >= ready_for_train), None)
             
-            col1, col2 = st.columns([1, 2])
+            col1, col2 = st.columns([1, 2.3])
             col1.metric(label="Bus in", value=wait_str)
             with col2:
-                st.write(f"📍 Est. at Hayes Station: **{hayes_arr.strftime('%H:%M')}**")
+                st.write(f"📍 Hayes arrival: **{hayes_arr.strftime('%H:%M')}**")
                 if catchable:
                     margin = int((catchable[0] - hayes_arr).total_seconds() // 60)
-                    st.success(f"✅ Catches **{catchable[0].strftime('%H:%M')}** train ({margin} min transfer)")
+                    st.success(f"✅ **{catchable[0].strftime('%H:%M')}** train ({margin}m transfer)")
                 else:
                     st.caption("Checking later trains...")
 
@@ -94,7 +138,7 @@ if direction.startswith("Outbound"):
         st.info("No upcoming direct trains found right now.")
     else:
         for dep_dt, arr_dt, duration in train_times[:4]:
-            st.write(f"🚆 **Departs {dep_dt.strftime('%H:%M')}** ➔ Arrives {arr_dt.strftime('%H:%M')} ({duration} mins)")
+            st.write(f"🚆 **Dep {dep_dt.strftime('%H:%M')}** ➔ Arr {arr_dt.strftime('%H:%M')} ({duration}m)")
 
 else:
     # --- RETURN JOURNEY ---
@@ -106,7 +150,7 @@ else:
         for j in trains[:4]:
             dep = j["startDateTime"].split("T")[1][:5]
             arr = j["arrivalDateTime"].split("T")[1][:5]
-            st.write(f"🚆 **Departs {dep}** ➔ Arrives Hayes **{arr}** ({j['duration']} mins)")
+            st.write(f"🚆 **Dep {dep}** ➔ Arr Hayes **{arr}** ({j['duration']}m)")
 
     st.divider()
 
