@@ -15,14 +15,11 @@ st.set_page_config(page_title="My Commute", page_icon="🚆", layout="centered")
 # --- PIXEL 6 PRO (412px) NATIVE MOBILE CARD CSS ---
 st.markdown("""
     <style>
-        /* Lock max width to Pixel 6 Pro viewport and push below Streamlit's top bar */
         .block-container {
             max-width: 412px !important;
             padding: 3.2rem 0.65rem 1.5rem 0.65rem !important;
             margin: 0 auto !important;
         }
-
-        /* Hide Streamlit's top menu bar padding */
         header[data-testid="stHeader"] {
             height: 2.2rem !important;
         }
@@ -30,7 +27,6 @@ st.markdown("""
             font-size: 1rem !important;
             margin: 0.5rem 0 0.35rem 0 !important;
         }
-        /* Custom compact row cards */
         .commute-card {
             display: flex;
             justify-content: space-between;
@@ -40,12 +36,12 @@ st.markdown("""
             padding: 8px 10px;
             border-radius: 8px;
             margin-bottom: 6px;
-            border-left: 4px solid #e32017; /* London Bus Red */
+            border-left: 4px solid #e32017;
             font-size: 13px;
             line-height: 1.3;
         }
         .train-card {
-            border-left: 4px solid #00a4a7; /* Southeastern Teal */
+            border-left: 4px solid #00a4a7;
         }
         .card-left {
             font-weight: 700;
@@ -65,7 +61,6 @@ st.markdown("""
             display: inline-block;
             margin-top: 2px;
         }
-        /* Compact radio buttons */
         div[role="radiogroup"] label {
             font-size: 13px !important;
         }
@@ -117,7 +112,6 @@ def get_train_journeys(origin_coords, dest_coords):
         j_res = requests.get(journey_url, params=train_params).json()
         clean_trains = []
         for j in j_res.get("journeys", []):
-            # Find the actual train leg (ignoring walking to/from platform)
             rail_leg = next((leg for leg in j.get("legs", []) if leg.get("mode", {}).get("id") == "national-rail"), None)
             if rail_leg:
                 dep_dt = datetime.fromisoformat(rail_leg["departureTime"]).replace(tzinfo=LONDON_TZ)
@@ -129,16 +123,9 @@ def get_train_journeys(origin_coords, dest_coords):
         st.error(f"Train error: {e}")
         return []
 
-
 if direction.startswith("Outbound"):
     buses = get_bus_arrivals("490005448S")
-    trains = get_train_journeys(HAYES_COORDS, CATFORD_COORDS)
-
-    train_times = []
-    for j in trains:
-        dep_dt = datetime.fromisoformat(j["startDateTime"]).replace(tzinfo=LONDON_TZ)
-        arr_dt = datetime.fromisoformat(j["arrivalDateTime"]).replace(tzinfo=LONDON_TZ)
-        train_times.append((dep_dt, arr_dt, j["duration"]))
+    train_times = get_train_journeys(HAYES_COORDS, CATFORD_COORDS)
 
     st.subheader("1. Bus 119 ➔ Club Gardens (Stop M)")
     if not buses:
@@ -182,17 +169,15 @@ if direction.startswith("Outbound"):
 
 else:
     st.subheader("1. Trains ➔ Catford Bridge to Hayes")
-    trains = get_train_journeys(CATFORD_COORDS, HAYES_COORDS)
-    if not trains:
+    train_times = get_train_journeys(CATFORD_COORDS, HAYES_COORDS)
+    if not train_times:
         st.info("No upcoming direct trains.")
     else:
-        for j in trains[:4]:
-            dep = j["startDateTime"].split("T")[1][:5]
-            arr = j["arrivalDateTime"].split("T")[1][:5]
+        for dep_dt, arr_dt, duration in train_times[:4]:
             st.markdown(f"""
                 <div class="commute-card train-card">
-                    <div class="card-left">🚆 {dep}</div>
-                    <div class="card-right">Arr Hayes <b>{arr}</b> ({j['duration']}m)</div>
+                    <div class="card-left">🚆 {dep_dt.strftime('%H:%M')}</div>
+                    <div class="card-right">Arr Hayes <b>{arr_dt.strftime('%H:%M')}</b> ({duration}m)</div>
                 </div>
             """, unsafe_allow_html=True)
 
