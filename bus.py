@@ -82,10 +82,14 @@ st.markdown(f"""
 if st.button("🔄 Refresh Live Times", use_container_width=True):
     st.rerun()
 
-# --- DIRECTION TOGGLE ---
+# --- AUTO-SELECT DIRECTION: RETURN AFTER 10 PM (22:00 - 03:59) ---
+is_return_time = (now.hour >= 22 or now.hour < 4)
+default_index = 1 if is_return_time else 0
+
 direction = st.radio(
     "Direction",
     ["Outbound (to Catford)", "Return (to Bromley)"],
+    index=default_index,
     horizontal=True,
     label_visibility="collapsed"
 )
@@ -171,7 +175,6 @@ else:
     train_times = get_train_journeys(CATFORD_COORDS, HAYES_COORDS)
     buses = get_bus_arrivals("490001145C")
 
-    # Convert live bus arrivals into exact clock times at Hayes Stop C
     live_bus_times = [now + timedelta(seconds=b["timeToStation"]) for b in buses]
 
     st.subheader("1. Trains ➔ Catford Bridge to Hayes")
