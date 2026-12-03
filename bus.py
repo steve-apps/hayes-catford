@@ -115,10 +115,20 @@ def get_train_journeys(origin_coords, dest_coords):
     train_params["mode"] = "national-rail"
     try:
         j_res = requests.get(journey_url, params=train_params).json()
-        return j_res.get("journeys", [])[:5]
+        clean_trains = []
+        for j in j_res.get("journeys", []):
+            # Find the actual train leg (ignoring walking to/from platform)
+            rail_leg = next((leg for leg in j.get("legs", []) if leg.get("mode", {}).get("id") == "national-rail"), None)
+            if rail_leg:
+                dep_dt = datetime.fromisoformat(rail_leg["departureTime"]).replace(tzinfo=LONDON_TZ)
+                arr_dt = datetime.fromisoformat(rail_leg["arrivalTime"]).replace(tzinfo=LONDON_TZ)
+                mins = int((arr_dt - dep_dt).total_seconds() // 60)
+                clean_trains.append((dep_dt, arr_dt, mins))
+        return clean_trains[:5]
     except Exception as e:
         st.error(f"Train error: {e}")
         return []
+
 
 if direction.startswith("Outbound"):
     buses = get_bus_arrivals("490005448S")
