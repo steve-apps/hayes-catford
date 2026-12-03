@@ -10,64 +10,81 @@ LONDON_TZ = ZoneInfo("Europe/London")
 BUS_RIDE_MINS = 7      # Typical 119 ride from Club Gardens (Stop M) to Hayes Station
 WALK_BUFFER_MINS = 2   # Walk from Hayes bus stop onto the rail platform
 
-st.set_page_config(page_title="My Commute: Hayes & Catford", page_icon="🚆")
+st.set_page_config(page_title="My Commute", page_icon="🚆", layout="centered")
 
-# --- COMPACT MOBILE CSS + KEEP COLUMNS SIDE-BY-SIDE ON PHONE ---
+# --- PIXEL 6 PRO (412px) NATIVE MOBILE CARD CSS ---
 st.markdown("""
     <style>
-        /* Reduce top/side page padding on mobile */
+        /* Lock max width to Pixel 6 Pro viewport and trim padding */
         .block-container {
-            padding-top: 1rem;
-            padding-bottom: 1rem;
-            padding-left: 0.75rem;
-            padding-right: 0.75rem;
+            max-width: 412px !important;
+            padding: 0.75rem 0.65rem 1.5rem 0.65rem !important;
+            margin: 0 auto !important;
         }
-        /* Shrink subheaders */
+        /* Hide Streamlit's top menu bar padding */
+        header[data-testid="stHeader"] {
+            height: 2.2rem !important;
+        }
         h3 {
-            font-size: 1.05rem !important;
-            margin-top: 0.4rem !important;
-            margin-bottom: 0.3rem !important;
+            font-size: 1rem !important;
+            margin: 0.5rem 0 0.35rem 0 !important;
         }
-        /* Shrink big metric countdown numbers */
-        [data-testid="stMetricValue"] {
-            font-size: 1.35rem !important;
+        /* Custom compact row cards */
+        .commute-card {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background-color: #1e2127;
+            color: #ffffff;
+            padding: 8px 10px;
+            border-radius: 8px;
+            margin-bottom: 6px;
+            border-left: 4px solid #e32017; /* London Bus Red */
+            font-size: 13px;
+            line-height: 1.3;
         }
-        /* Shrink metric labels */
-        [data-testid="stMetricLabel"] {
-            font-size: 0.78rem !important;
+        .train-card {
+            border-left: 4px solid #00a4a7; /* Southeastern Teal */
         }
-        /* Tighten standard text and green connection boxes */
-        p, .stAlert {
-            font-size: 0.85rem !important;
-            padding-top: 0.35rem !important;
-            padding-bottom: 0.35rem !important;
+        .card-left {
+            font-weight: 700;
+            font-size: 15px;
+            min-width: 62px;
         }
-        /* Force columns to stay side-by-side on narrow phone screens */
-        [data-testid="stHorizontalBlock"] {
-            flex-wrap: nowrap !important;
-            gap: 0.5rem !important;
+        .card-right {
+            text-align: right;
+            font-size: 12.5px;
         }
-        [data-testid="column"] {
-            min-width: 0 !important;
-            flex: 1 1 auto !important;
+        .badge-green {
+            background-color: #14532d;
+            color: #86efac;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: 600;
+            display: inline-block;
+            margin-top: 2px;
+        }
+        /* Compact radio buttons */
+        div[role="radiogroup"] label {
+            font-size: 13px !important;
         }
     </style>
 """, unsafe_allow_html=True)
 
 now = datetime.now(LONDON_TZ)
 
-# --- TOP HEADER: LIVE TIME + REFRESH BUTTON ---
-top_col1, top_col2 = st.columns([2, 1])
-with top_col1:
-    st.markdown(f"🕒 **Updated: {now.strftime('%H:%M:%S')}**")
-with top_col2:
+# --- TOP BAR: TIME + REFRESH ---
+c1, c2 = st.columns([3, 2])
+with c1:
+    st.markdown(f"<div style='padding-top:6px; font-size:14px;'>🕒 <b>{now.strftime('%H:%M:%S')}</b></div>", unsafe_allow_html=True)
+with c2:
     if st.button("🔄 Refresh", use_container_width=True):
         st.rerun()
 
 # --- DIRECTION TOGGLE ---
 direction = st.radio(
-    "Direction:",
-    ["Outbound: Club Gardens ➔ Catford", "Return: Catford ➔ Club Gardens"],
+    "Direction",
+    ["Outbound (to Catford)", "Return (to Bromley)"],
     horizontal=True,
     label_visibility="collapsed"
 )
@@ -83,7 +100,7 @@ def get_bus_arrivals(stop_id):
         bus_119.sort(key=lambda x: x["timeToStation"])
         return bus_119[:4]
     except Exception as e:
-        st.error(f"Error fetching bus data: {e}")
+        st.error(f"Bus error: {e}")
         return []
 
 def get_train_journeys(origin_coords, dest_coords):
@@ -94,7 +111,7 @@ def get_train_journeys(origin_coords, dest_coords):
         j_res = requests.get(journey_url, params=train_params).json()
         return j_res.get("journeys", [])[:5]
     except Exception as e:
-        st.error(f"Error fetching train data: {e}")
+        st.error(f"Train error: {e}")
         return []
 
 if direction.startswith("Outbound"):
@@ -107,10 +124,9 @@ if direction.startswith("Outbound"):
         arr_dt = datetime.fromisoformat(j["arrivalDateTime"]).replace(tzinfo=LONDON_TZ)
         train_times.append((dep_dt, arr_dt, j["duration"]))
 
-    # --- LEG 1: BUS + ESTIMATED HAYES ARRIVAL ---
-    st.subheader("1. Bus 119: Club Gardens (Stop M)")
+    st.subheader("1. Bus 119 ➔ Club Gardens (Stop M)")
     if not buses:
-        st.info("No live 119 buses reported right now.")
+        st.info("No live 119 buses reported.")
     else:
         for bus in buses:
             wait_mins = bus["timeToStation"] // 60
@@ -120,46 +136,61 @@ if direction.startswith("Outbound"):
             ready_for_train = hayes_arr + timedelta(minutes=WALK_BUFFER_MINS)
             catchable = next((t for t in train_times if t[0] >= ready_for_train), None)
             
-            col1, col2 = st.columns([1, 2.3])
-            col1.metric(label="Bus in", value=wait_str)
-            with col2:
-                st.write(f"📍 Hayes arrival: **{hayes_arr.strftime('%H:%M')}**")
-                if catchable:
-                    margin = int((catchable[0] - hayes_arr).total_seconds() // 60)
-                    st.success(f"✅ **{catchable[0].strftime('%H:%M')}** train ({margin}m transfer)")
-                else:
-                    st.caption("Checking later trains...")
+            if catchable:
+                margin = int((catchable[0] - hayes_arr).total_seconds() // 60)
+                match_html = f"<span class='badge-green'>✅ {catchable[0].strftime('%H:%M')} train ({margin}m gap)</span>"
+            else:
+                match_html = "<span style='color:#9ca3af;'>Later train</span>"
 
-    st.divider()
+            st.markdown(f"""
+                <div class="commute-card">
+                    <div class="card-left">🚌 {wait_str}</div>
+                    <div class="card-right">
+                        <div>Arr Hayes <b>{hayes_arr.strftime('%H:%M')}</b></div>
+                        {match_html}
+                    </div>
+                </div>
+            """, unsafe_allow_html=True)
 
-    # --- LEG 2: ALL UPCOMING TRAINS ---
-    st.subheader("2. Trains: Hayes ➔ Catford Bridge")
+    st.subheader("2. Trains ➔ Hayes to Catford Bridge")
     if not train_times:
-        st.info("No upcoming direct trains found right now.")
+        st.info("No upcoming direct trains.")
     else:
         for dep_dt, arr_dt, duration in train_times[:4]:
-            st.write(f"🚆 **Dep {dep_dt.strftime('%H:%M')}** ➔ Arr {arr_dt.strftime('%H:%M')} ({duration}m)")
+            st.markdown(f"""
+                <div class="commute-card train-card">
+                    <div class="card-left">🚆 {dep_dt.strftime('%H:%M')}</div>
+                    <div class="card-right">Arr Catford <b>{arr_dt.strftime('%H:%M')}</b> ({duration}m)</div>
+                </div>
+            """, unsafe_allow_html=True)
 
 else:
-    # --- RETURN JOURNEY ---
-    st.subheader("1. Trains: Catford Bridge ➔ Hayes")
+    st.subheader("1. Trains ➔ Catford Bridge to Hayes")
     trains = get_train_journeys(CATFORD_COORDS, HAYES_COORDS)
     if not trains:
-        st.info("No upcoming direct trains found right now.")
+        st.info("No upcoming direct trains.")
     else:
         for j in trains[:4]:
             dep = j["startDateTime"].split("T")[1][:5]
             arr = j["arrivalDateTime"].split("T")[1][:5]
-            st.write(f"🚆 **Dep {dep}** ➔ Arr Hayes **{arr}** ({j['duration']}m)")
+            st.markdown(f"""
+                <div class="commute-card train-card">
+                    <div class="card-left">🚆 {dep}</div>
+                    <div class="card-right">Arr Hayes <b>{arr}</b> ({j['duration']}m)</div>
+                </div>
+            """, unsafe_allow_html=True)
 
-    st.divider()
-
-    st.subheader("2. Bus 119: Hayes Station (Stop C)")
+    st.subheader("2. Bus 119 ➔ Hayes Station (Stop C)")
     buses = get_bus_arrivals("490001145C")
     if not buses:
-        st.info("No live 119 buses reported right now.")
+        st.info("No live 119 buses reported.")
     else:
         for bus in buses:
             mins = bus["timeToStation"] // 60
             time_str = "Due" if mins == 0 else f"{mins} min"
-            st.metric(label=f"119 to {bus['destinationName']}", value=time_str)
+            st.markdown(f"""
+                <div class="commute-card">
+                    <div class="card-left">🚌 {time_str}</div>
+                    <div class="card-right">To {bus['destinationName']}</div>
+                </div>
+            """, unsafe_allow_html=True)
