@@ -8,7 +8,7 @@ PARAMS = {"app_key": APP_KEY} if APP_KEY else {}
 
 LONDON_TZ = ZoneInfo("Europe/London")
 BUS_RIDE_MINS = 7      # Typical 119 ride from Club Gardens (Stop M) to Hayes Station
-WALK_BUFFER_MINS = 2   # Walk from Hayes bus stop onto the rail platform
+WALK_BUFFER_MINS = 2   # Walk between Hayes rail platform and bus stop
 
 st.set_page_config(page_title="My Commute", page_icon="🚆", layout="centered")
 
@@ -99,7 +99,7 @@ def get_bus_arrivals(stop_id):
         response = requests.get(bus_url, params=PARAMS).json()
         bus_119 = [b for b in response if b.get("lineName") == "119"]
         bus_119.sort(key=lambda x: x["timeToStation"])
-        return bus_119[:4]
+        return bus_119[:5]
     except Exception as e:
         st.error(f"Bus error: {e}")
         return []
@@ -131,7 +131,7 @@ if direction.startswith("Outbound"):
     if not buses:
         st.info("No live 119 buses reported.")
     else:
-        for bus in buses:
+        for bus in buses[:4]:
             wait_mins = bus["timeToStation"] // 60
             wait_str = "Due" if wait_mins == 0 else f"{wait_mins} min"
             
@@ -168,30 +168,50 @@ if direction.startswith("Outbound"):
             """, unsafe_allow_html=True)
 
 else:
-    st.subheader("1. Trains ➔ Catford Bridge to Hayes")
     train_times = get_train_journeys(CATFORD_COORDS, HAYES_COORDS)
+    buses = get_bus_arrivals("490001145C")
+
+    # Convert live bus arrivals into exact clock times at Hayes Stop C
+    live_bus_times = [now + timedelta(seconds=b["timeToStation"]) for b in buses]
+
+    st.subheader("1. Trains ➔ Catford Bridge to Hayes")
     if not train_times:
         st.info("No upcoming direct trains.")
     else:
         for dep_dt, arr_dt, duration in train_times[:4]:
+            ready_for_bus = arr_dt + timedelta(minutes=WALK_BUFFER_MINS)
+            catchable_bus = next((bt for bt in live_bus_times if bt >= ready_for_bus), None)
+
+            if catchable_bus:
+                margin = int((catchable_bus - arr_dt).total_seconds() // 60)
+                bus_match_html = f"<span class='badge-green'>✅ {catchable_bus.strftime('%H:%M')} bus ({margin}m gap)</span>"
+            else:
+                bus_match_html = "<span style='color:#9ca3af;'>Live bus >30m out</span>"
+
             st.markdown(f"""
                 <div class="commute-card train-card">
                     <div class="card-left">🚆 {dep_dt.strftime('%H:%M')}</div>
-                    <div class="card-right">Arr Hayes <b>{arr_dt.strftime('%H:%M')}</b> ({duration}m)</div>
+                    <div class="card-right">
+                        <div>Arr Hayes <b>{arr_dt.strftime('%H:%M')}</b> ({duration}m)</div>
+                        {bus_match_html}
+                    </div>
                 </div>
             """, unsafe_allow_html=True)
 
     st.subheader("2. Bus 119 ➔ Hayes Station (Stop C)")
-    buses = get_bus_arrivals("490001145C")
     if not buses:
         st.info("No live 119 buses reported.")
     else:
-        for bus in buses:
+        for bus in buses[:4]:
             mins = bus["timeToStation"] // 60
             time_str = "Due" if mins == 0 else f"{mins} min"
+            bus_clock = (now + timedelta(seconds=bus["timeToStation"])).strftime('%H:%M')
             st.markdown(f"""
                 <div class="commute-card">
                     <div class="card-left">🚌 {time_str}</div>
-                    <div class="card-right">To {bus['destinationName']}</div>
+                    <div class="card-right">
+                        <div>Departs <b>{bus_clock}</b></div>
+                        <div style="color:#9ca3af; font-size:11.5px;">To {bus['destinationName']}</div>
+                    </div>
                 </div>
             """, unsafe_allow_html=True)
