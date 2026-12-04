@@ -10,9 +10,6 @@ LONDON_TZ = ZoneInfo("Europe/London")
 BUS_RIDE_MINS = 7      # Typical 119 ride from Club Gardens (Stop M) to Hayes Station
 WALK_BUFFER_MINS = 2   # Walk between Hayes rail platform and bus stop
 
-HAYES_STATION_ID = "910GHAYS"
-CATFORD_BRIDGE_ID = "910GCATFBDG"
-
 st.set_page_config(page_title="My Commute", page_icon="🚆", layout="centered")
 
 # --- PIXEL 6 PRO (412px) NATIVE MOBILE CARD CSS ---
@@ -97,48 +94,34 @@ direction = st.radio(
     label_visibility="collapsed"
 )
 
+HAYES_COORDS = "51.3758,0.0101"
+CATFORD_COORDS = "51.4449,-0.0251"
+
 def get_bus_arrivals(stop_id):
-    bus_url = f"https://tfl.gov.uk{stop_id}/Arrivals"
+    bus_url = "/".join(["https:/", "api.tfl.gov.uk", "StopPoint", stop_id, "Arrivals"])
     try:
-        res = requests.get(bus_url, params=PARAMS, timeout=5)
-        res.raise_for_status()
-        data = res.json()
-        bus_119 = [b for b in data if b.get("lineName") == "119"]
+        response = requests.get(bus_url, params=PARAMS).json()
+        bus_119 = [b for b in response if b.get("lineName") == "119"]
         bus_119.sort(key=lambda x: x["timeToStation"])
         return bus_119[:5]
     except Exception as e:
         st.error(f"Bus error: {e}")
         return []
 
-def get_train_journeys(origin_id, dest_id):
-    journey_url = f"https://tfl.gov.uk{origin_id}/to/{dest_id}"
-    now_london = datetime.now(LONDON_TZ)
-    train_params = {
-        **PARAMS,
-        "mode": "national-rail",
-        "date": now_london.strftime("%Y%m%d"),
-        "time": now_london.strftime("%H%M"),
-        "timeIs": "Departing",
-    }
+def get_train_journeys(origin_coords, dest_coords):
+    journey_url = "/".join(["https:/", "api.tfl.gov.uk", "Journey", "JourneyResults", origin_coords, "to", dest_coords])
+    train_params = PARAMS.copy()
+    train_params["mode"] = "national-rail"
     try:
-        res = requests.get(journey_url, params=train_params, timeout=5)
-        res.raise_for_status()
-        j_res = res.json()
+        j_res = requests.get(journey_url, params=train_params).json()
         clean_trains = []
-        seen_deps = set()
         for j in j_res.get("journeys", []):
             rail_leg = next((leg for leg in j.get("legs", []) if leg.get("mode", {}).get("id") == "national-rail"), None)
             if rail_leg:
-                dep_dt = datetime.fromisoformat(rail_leg["departureTime"])
-                arr_dt = datetime.fromisoformat(rail_leg["arrivalTime"])
-                dep_dt = dep_dt.astimezone(LONDON_TZ) if dep_dt.tzinfo else dep_dt.replace(tzinfo=LONDON_TZ)
-                arr_dt = arr_dt.astimezone(LONDON_TZ) if arr_dt.tzinfo else arr_dt.replace(tzinfo=LONDON_TZ)
-                
-                if dep_dt not in seen_deps:
-                    seen_deps.add(dep_dt)
-                    mins = int((arr_dt - dep_dt).total_seconds() // 60)
-                    clean_trains.append((dep_dt, arr_dt, mins))
-        clean_trains.sort(key=lambda x: x[0])
+                dep_dt = datetime.fromisoformat(rail_leg["departureTime"]).replace(tzinfo=LONDON_TZ)
+                arr_dt = datetime.fromisoformat(rail_leg["arrivalTime"]).replace(tzinfo=LONDON_TZ)
+                mins = int((arr_dt - dep_dt).total_seconds() // 60)
+                clean_trains.append((dep_dt, arr_dt, mins))
         return clean_trains[:5]
     except Exception as e:
         st.error(f"Train error: {e}")
@@ -146,7 +129,7 @@ def get_train_journeys(origin_id, dest_id):
 
 if direction.startswith("Outbound"):
     buses = get_bus_arrivals("490005448S")
-    train_times = get_train_journeys(HAYES_STATION_ID, CATFORD_BRIDGE_ID)
+    train_times = get_train_journeys(HAYES_COORDS, CATFORD_COORDS)
 
     st.subheader("1. Bus 119 ➔ Club Gardens (Stop M)")
     if not buses:
@@ -189,7 +172,7 @@ if direction.startswith("Outbound"):
             """, unsafe_allow_html=True)
 
 else:
-    train_times = get_train_journeys(CATFORD_BRIDGE_ID, HAYES_STATION_ID)
+    train_times = get_train_journeys(CATFORD_COORDS, HAYES_COORDS)
     buses = get_bus_arrivals("490001145C")
 
     live_bus_times = [now + timedelta(seconds=b["timeToStation"]) for b in buses]
@@ -231,7 +214,7 @@ else:
                     <div class="card-left">🚌 {time_str}</div>
                     <div class="card-right">
                         <div>Departs <b>{bus_clock}</b></div>
-                        <span style="color:#9ca3af;">Towards Bromley</span>
+                        <div style="color:#9ca3af; font-size:11.5px;">To {bus['destinationName']}</div>
                     </div>
                 </div>
             """, unsafe_allow_html=True)
